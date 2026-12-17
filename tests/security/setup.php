@@ -1,5 +1,6 @@
 <?php
 require '/wordpress/wp-load.php';
+global $wpdb;
 
 $author = wp_insert_user(['user_login' => 'author', 'user_pass' => wp_generate_password(), 'user_email' => 'author@example.test', 'role' => 'author']);
 $contributor = wp_insert_user(['user_login' => 'contributor', 'user_pass' => wp_generate_password(), 'user_email' => 'contributor@example.test', 'role' => 'contributor']);
@@ -54,7 +55,57 @@ pcss_test_rest($themer, '/wp/v2/widgets', [
 	'instance' => ['raw' => ['content' => pcss_test_block('{"pcssAdditionalCssCompiled":"body{background:red}","pcssClassId":"pcss-widget"}', 'Themer widget')]],
 ]);
 
-pcss_test_admin_post('admin-css', pcss_test_block('{"pcssAdditionalCssCompiled":"@media (width<=600px){.pcss-admin{color:red}}","pcssClassId":"pcss-admin"}', 'Admin CSS') . pcss_test_block('{"pcssAdditionalCssCompiled":".pcss-日本{color:blue}","pcssClassId":"pcss-日本"}', 'Unicode ID'));
+// The embed prints the source post's title before blocks are parsed.
+$oembed_source = pcss_test_rest($author, '/wp/v2/posts', [
+	'title' => '<!-- wp:paragraph {"pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-oembed"} /-->',
+	'slug' => 'oembed-source',
+	'content' => 'Embedded post',
+	'status' => 'publish',
+]);
+pcss_test_post($author, 'author-oembed', "\n" . get_permalink($oembed_source->get_data()['id']) . "\n");
+
+$orphan_block = pcss_test_block('{"pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-orphan"}', 'Orphan closer');
+pcss_test_post($author, 'author-orphan', '<!-- /wp:x -->' . $orphan_block);
+pcss_test_post($author, 'author-orphan-nextpage', "<!-- /wp:x -->\n<!--nextpage-->\n" . $orphan_block);
+pcss_test_post($author, 'author-forged-signature', pcss_test_block('{"pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-forged","pcssSignature":"' . str_repeat('a', 64) . '"}', 'Forged'));
+
+wp_set_current_user($themer);
+$widgets = get_option('widget_block', []);
+$widgets[50] = ['content' => pcss_test_block('{"pcssAdditionalCssCompiled":"body{background:red}","pcssClassId":"pcss-option-widget"}', 'Themer option widget')];
+update_option('widget_block', $widgets);
+$sidebars = wp_get_sidebars_widgets();
+$sidebars['wp_inactive_widgets'][] = 'block-50';
+wp_set_sidebars_widgets($sidebars);
+
+// Ends the block parser's regex on WordPress 6.9 and older, hiding the block after it from the save filter.
+$parser_breaker = '<!-- wp:paragraph {"junk":"' . str_repeat(str_repeat('} ', 400) . 'x--><!--x', 600) . '"} --><p>Long attribute</p><!-- /wp:paragraph -->';
+$hidden_block = '<!-- wp:paragraph {"pcssAdditionalCss":"@bogus-rule x;","pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-hidden"} --><p class="pcss-hidden">Hidden from the parser</p><!-- /wp:paragraph -->';
+$hidden = pcss_test_post($author, 'author-parser-limit', $parser_breaker . $hidden_block)->get_data()['id'];
+// What the editor sends when an Admin opens that post and saves: the stored post without the long attribute.
+for ($i = 0; $i < 2; $i++) {
+	$stored = get_post_field('post_content', $hidden, 'raw');
+	$start = strpos($stored, '<!-- wp:paragraph {"junk":');
+	$end = strpos($stored, '<p>Long attribute</p>');
+	wp_set_current_user(1);
+	wp_update_post(wp_slash(['ID' => $hidden, 'post_content' => substr_replace($stored, '<!-- wp:paragraph -->', $start, $end - $start)]));
+}
+
+wp_mkdir_p(WPMU_PLUGIN_DIR);
+file_put_contents(WPMU_PLUGIN_DIR . '/pcss-test-embed-widget.php', <<<'PHP'
+<?php
+// A block widget that embeds the oembed-source post, on any page that asks for it.
+add_action('wp_footer', function () {
+	if (!isset($_GET['pcss_embed_widget'])) return;
+	the_widget('WP_Widget_Block', ['content' => "\n" . get_permalink(get_page_by_path('oembed-source', OBJECT, 'post')) . "\n"]);
+});
+PHP);
+
+// Written after the first-run signing, so nothing ever signs it.
+$direct = pcss_test_admin_post('direct-db', 'Placeholder');
+$wpdb->update($wpdb->posts, ['post_content' => pcss_test_block('{"pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-direct"}', 'Unsigned in the database')], ['ID' => $direct]);
+clean_post_cache($direct);
+
+pcss_test_admin_post('admin-css',pcss_test_block('{"pcssAdditionalCssCompiled":"@media (width<=600px){.pcss-admin{color:red}}","pcssClassId":"pcss-admin"}', 'Admin CSS') . pcss_test_block('{"pcssAdditionalCssCompiled":".pcss-日本{color:blue}","pcssClassId":"pcss-日本"}', 'Unicode ID'));
 pcss_test_admin_post('legacy-xss', pcss_test_block('{"pcssAdditionalCssCompiled":' . $xss . ',"pcssClassId":"pcss-legacy"}', 'Legacy') . pcss_test_block('{"pcssAdditionalCssCompiled":' . $xss_upper . ',"pcssClassId":"pcss-legacy-upper"}', 'Legacy upper'));
 pcss_test_admin_post('invalid-attrs', pcss_test_block('{"pcssAdditionalCssCompiled":".x{color:red}","pcssClassId":"x y"}', 'Space in ID') . pcss_test_block('{"pcssAdditionalCssCompiled":["body{background:red}"],"pcssClassId":"pcss-array"}', 'Array CSS'));
 

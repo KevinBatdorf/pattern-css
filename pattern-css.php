@@ -64,13 +64,9 @@ add_action('wp_enqueue_scripts', function () {
 // That keeps the inline styles ONLY loaded on pages that have the block.
 add_filter('pre_render_block', function ($pre_render, $parsed_block) {
 	// $pre_render is null by default
-	$pcss_additional_css = $parsed_block['attrs']['pcssAdditionalCssCompiled'] ?? '';
-	$pcss_block_id = $parsed_block['attrs']['pcssClassId'] ?? '';
-
-	if (!is_string($pcss_additional_css) || !is_string($pcss_block_id)) return $pre_render;
-	if (empty($pcss_block_id) || empty($pcss_additional_css)) return $pre_render;
-	// The editor only writes slug IDs; anything else was hand-edited into the block.
-	if (!preg_match('/^[\p{L}\p{N}_-]+$/u', $pcss_block_id)) return $pre_render;
+	$attrs = $parsed_block['attrs'] ?? [];
+	if (!pcss_block_css_is_trusted($attrs)) return $pre_render;
+	list($pcss_block_id, $pcss_additional_css) = pcss_block_css($attrs);
 	// Skip if already registered (e.g. same block in a Query Loop)
 	if (wp_style_is("pcss-block-{$pcss_block_id}", 'registered')) return $pre_render;
 
@@ -82,39 +78,6 @@ add_filter('pre_render_block', function ($pre_render, $parsed_block) {
 	return $pre_render;
 }, 10, 2);
 
-function pcss_strip_block_attrs(array $blocks)
-{
-	return array_map(function ($block) {
-		$block['attrs'] = array_diff_key($block['attrs'] ?? [], array_flip(['pcssAdditionalCss', 'pcssAdditionalCssCompiled', 'pcssClassId']));
-		$block['innerBlocks'] = pcss_strip_block_attrs($block['innerBlocks'] ?? []);
-		return $block;
-	}, $blocks);
-}
-
-function pcss_strip_blocks_css($content)
-{
-	$blocks = parse_blocks($content);
-	$stripped = pcss_strip_block_attrs($blocks);
-	return $stripped === $blocks ? $content : serialize_blocks($stripped);
-}
-
-// Without edit_css, a user could add CSS that restyles the whole page.
-// Runs after kses, which can turn a broken block comment into a valid one.
-add_filter('wp_insert_post_data', function ($data) {
-	if (current_user_can('edit_css')) return $data;
-	$content = wp_unslash($data['post_content']);
-	$stripped = pcss_strip_blocks_css($content);
-	if ($stripped !== $content) $data['post_content'] = wp_slash($stripped);
-	return $data;
-}, PHP_INT_MAX);
-
-// Stops users who can edit widgets but not CSS from adding page-wide CSS.
-add_filter('widget_update_callback', function ($instance, $new_instance, $old_instance, $widget) {
-	if ($widget->id_base !== 'block' || current_user_can('edit_css')) return $instance;
-	if (!is_string($instance['content'] ?? null)) return $instance;
-	$instance['content'] = pcss_strip_blocks_css($instance['content']);
-	return $instance;
-}, PHP_INT_MAX, 4);
-
+include_once(__DIR__ . '/php/block-css.php');
 include_once(__DIR__ . '/php/router.php');
 include_once(__DIR__ . '/php/routes.php');

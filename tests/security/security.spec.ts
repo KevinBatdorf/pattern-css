@@ -1,28 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@wordpress/e2e-test-utils-playwright';
+import { blockStyleText, restGet, warmUp } from '../helpers';
 
 const pcssStyles = 'style[id^="pcss-block-"]';
-
-// Playwright's text matchers skip what's inside <style>.
-const blockStyleText = (page: Page, classId: string) =>
-	page.locator(`style[id="pcss-block-${classId}-inline-css"]`).textContent();
-
-// requestUtils.rest() looks up the REST root on WP_BASE_URL, not this project's port.
-async function restGet<T>(
-	page: Page,
-	route: string,
-	params: Record<string, string>,
-) {
-	const nonce = await page.request.get(
-		'/wp-admin/admin-ajax.php?action=rest-nonce',
-	);
-	const response = await page.request.get('/', {
-		params: { rest_route: route, ...params },
-		headers: { 'X-WP-Nonce': await nonce.text() },
-	});
-	expect(response.ok()).toBe(true);
-	return (await response.json()) as T;
-}
 
 async function expectNoInjectedScript(page: Page) {
 	const injected = await page.evaluate(
@@ -30,6 +10,8 @@ async function expectNoInjectedScript(page: Page) {
 	);
 	expect(injected).toBe(false);
 }
+
+test.beforeAll(warmUp);
 
 test.beforeEach(async ({ requestUtils }) => {
 	await requestUtils.login();
@@ -42,6 +24,9 @@ test.describe('Pattern CSS (security)', () => {
 		'author-escaped-key',
 		'author-kses-trick',
 		'author-late-filter',
+		'author-orphan',
+		'author-forged-signature',
+		'author-parser-limit',
 	]) {
 		test(`Drops Pattern CSS saved by an Author: ${slug}`, async ({
 			page,
@@ -54,6 +39,45 @@ test.describe('Pattern CSS (security)', () => {
 			await expectNoInjectedScript(page);
 		});
 	}
+
+	test('Ignores Pattern CSS on a later page of an Author post', async ({
+		page,
+	}) => {
+		await page.goto('/?name=author-orphan-nextpage&page=2');
+		await expect(page.getByText('Orphan closer')).toBeVisible();
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
+
+	test('Ignores Pattern CSS an embed pulls in from a post title', async ({
+		page,
+	}) => {
+		await page.goto('/?name=author-oembed');
+		await expect(
+			page.locator('blockquote.wp-embedded-content'),
+		).toHaveCount(1);
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
+
+	test('Ignores Pattern CSS an embed caches while an Admin views a page', async ({
+		page,
+	}) => {
+		// The Admin's first visit caches the embed, the second prints the cached copy.
+		for (let visit = 0; visit < 2; visit++) {
+			await page.goto('/?p=999999&pcss_embed_widget=1');
+			await expect(
+				page.locator('blockquote.wp-embedded-content'),
+			).toHaveCount(1);
+		}
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
+
+	test('Ignores unsigned CSS written straight to the database', async ({
+		page,
+	}) => {
+		await page.goto('/?name=direct-db');
+		await expect(page.getByText('Unsigned in the database')).toBeVisible();
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
 
 	test('Drops Pattern CSS from a Contributor post the Admin previews', async ({
 		page,
@@ -75,21 +99,23 @@ test.describe('Pattern CSS (security)', () => {
 		await expectNoInjectedScript(page);
 	});
 
-	test('Drops Pattern CSS from a block widget saved without edit_css', async ({
-		page,
-	}) => {
-		const widgets = await restGet<
-			{ instance?: { raw?: { content?: string } } }[]
-		>(page, '/wp/v2/widgets', {
-			sidebar: 'wp_inactive_widgets',
-			context: 'edit',
+	for (const text of ['Themer widget', 'Themer option widget']) {
+		test(`Drops Pattern CSS from a block widget saved without edit_css: ${text}`, async ({
+			page,
+		}) => {
+			const widgets = await restGet<
+				{ instance?: { raw?: { content?: string } } }[]
+			>(page, '/wp/v2/widgets', {
+				sidebar: 'wp_inactive_widgets',
+				context: 'edit',
+			});
+			const content = widgets
+				.map((widget) => widget.instance?.raw?.content ?? '')
+				.find((c) => c.includes(`>${text}<`));
+			expect(content).toBeDefined();
+			expect(content).not.toContain('pcss');
 		});
-		const content = widgets
-			.map((widget) => widget.instance?.raw?.content ?? '')
-			.find((c) => c.includes('Themer widget'));
-		expect(content).toBeDefined();
-		expect(content).not.toContain('pcss');
-	});
+	}
 
 	test('Keeps Pattern CSS saved by an Admin', async ({ page }) => {
 		await page.goto('/?name=admin-css');
