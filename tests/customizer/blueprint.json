@@ -37,7 +37,7 @@
 		},
 		{
 			"step": "runPHP",
-			"code": "<?php $pcss_step = 'admin-publish-draft'; require '/wordpress/wp-content/plugins/pattern-css/tests/customizer/setup.php'; ?>"
+			"code": "<?php $pcss_step = 'themer-publish-draft'; require '/wordpress/wp-content/plugins/pattern-css/tests/customizer/setup.php'; ?>"
 		}
 	]
 }

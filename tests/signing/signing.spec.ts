@@ -1,5 +1,15 @@
 import { expect, test } from '@wordpress/e2e-test-utils-playwright';
-import { blockStyleText, restGet, warmUp } from '../helpers';
+import {
+	blockStyleText,
+	remountBlocks,
+	restGet,
+	restPost,
+	savePost,
+	signRequest,
+	waitForSigning,
+	waitForWasm,
+	warmUp,
+} from '../helpers';
 
 test.beforeAll(warmUp);
 
@@ -76,6 +86,139 @@ test.describe('Pattern CSS (signing)', () => {
 		await expect(page.getByText('Before the edit and after')).toBeVisible();
 		expect(await blockStyleText(page, 'pcss-admin-edited')).toContain(
 			'.pcss-admin-edited{color:red}',
+		);
+	});
+
+	test('Prints CSS an Admin types in the panel, and after a new ID', async ({
+		admin,
+		editor,
+		page,
+	}) => {
+		await admin.createNewPost({ title: 'typed-css' });
+		await editor.insertBlock({
+			name: 'core/paragraph',
+			attributes: { content: 'Typed in the panel' },
+		});
+		await editor.canvas.getByText('Typed in the panel').click();
+		await page.getByRole('button', { name: 'Pattern CSS' }).click();
+		await waitForWasm(page);
+		let signed = signRequest(page);
+		await page
+			.locator('[data-cy="pcss-editor-block"] textarea')
+			.fill('[block] { color: red; }');
+		expect((await signed).ok()).toBe(true);
+		await waitForSigning(page);
+		const firstId = await page.evaluate(
+			() =>
+				window.wp.data.select('core/block-editor').getBlocks()[0]
+					.attributes.pcssClassId,
+		);
+		const postId = await editor.publishPost();
+
+		await page.goto(`/?p=${postId}`);
+		expect(await blockStyleText(page, firstId)).toContain(
+			`.${firstId}{color:red}`,
+		);
+
+		await admin.editPost(postId);
+		await editor.canvas.getByText('Typed in the panel').click();
+		await waitForWasm(page);
+		await page.getByRole('button', { name: 'Advanced' }).click();
+		signed = signRequest(page);
+		await page.getByRole('button', { name: 'Generate New ID' }).click();
+		expect((await signed).ok()).toBe(true);
+		await waitForSigning(page);
+		const newId = await page.evaluate(
+			() =>
+				window.wp.data.select('core/block-editor').getBlocks()[0]
+					.attributes.pcssClassId,
+		);
+		expect(newId).not.toBe(firstId);
+		await savePost(page, postId);
+
+		await page.goto(`/?p=${postId}`);
+		expect(await blockStyleText(page, newId)).toContain(
+			`.${newId}{color:red}`,
+		);
+	});
+
+	test('Re-signs CSS the editor recompiles when an Admin opens a post', async ({
+		admin,
+		page,
+	}) => {
+		const [post] = await restGet<{ id: number }[]>(page, '/wp/v2/posts', {
+			slug: 'drift-signed',
+			context: 'edit',
+		});
+		const signed = signRequest(page);
+		await admin.editPost(post.id);
+		await remountBlocks(page);
+		expect((await signed).ok()).toBe(true);
+		await waitForSigning(page);
+		await savePost(page, post.id);
+
+		await page.goto(`/?p=${post.id}`);
+		const style = await blockStyleText(page, 'pcss-drift');
+		expect(style).toContain('.pcss-drift{color:red}');
+		expect(style).not.toContain('red;');
+	});
+
+	test('Keeps theme template CSS after an Admin customizes the template', async ({
+		page,
+	}) => {
+		const route = '/wp/v2/templates/pcss-child//page-customized';
+		const template = await restGet<{ content: { raw: string } }>(
+			page,
+			route,
+			{ context: 'edit' },
+		);
+		const saved = await restPost<{ source: string }>(page, route, {
+			content: template.content.raw,
+		});
+		expect(saved.source).toBe('custom');
+
+		await page.goto('/?pagename=customized');
+		await expect(
+			page.getByText('From the customized template'),
+		).toBeVisible();
+		expect(await blockStyleText(page, 'pcss-customized')).toContain(
+			'.pcss-customized{color:red}',
+		);
+	});
+
+	test('Prints theme pattern CSS the editor recompiles when an Admin inserts it', async ({
+		admin,
+		editor,
+		page,
+	}) => {
+		await admin.createNewPost({ title: 'drift-pattern' });
+		await waitForWasm(page);
+		await editor.insertBlock({
+			name: 'core/pattern',
+			attributes: { slug: 'pcss-child/drift-pattern' },
+		});
+		await expect(
+			editor.canvas.getByText('From the drift pattern'),
+		).toBeVisible();
+		await expect
+			.poll(() =>
+				editor.canvas
+					.locator('style')
+					.evaluateAll((styles) =>
+						styles.some((style) =>
+							style.textContent?.includes(
+								'.pcss-drift-pattern{color:red}',
+							),
+						),
+					),
+			)
+			.toBe(true);
+		await waitForSigning(page);
+		const postId = await editor.publishPost();
+
+		await page.goto(`/?p=${postId}`);
+		expect(await blockStyleText(page, 'pcss-drift-pattern')).toContain(
+			'.pcss-drift-pattern{color:red;}',
 		);
 	});
 

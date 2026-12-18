@@ -33,8 +33,11 @@ $theme_dir = WP_CONTENT_DIR . '/themes/pcss-child';
 foreach (['patterns', 'parts', 'templates'] as $sub_dir) wp_mkdir_p("$theme_dir/$sub_dir");
 file_put_contents("$theme_dir/style.css", "/*\nTheme Name: PCSS Child\nTemplate: " . get_template() . "\n*/\n");
 file_put_contents("$theme_dir/templates/page-file-template.html", '<!-- wp:post-title {"level":1} /-->' . pcss_test_block('pcss-file-template', 'From the template file') . '<!-- wp:post-content /-->');
+file_put_contents("$theme_dir/templates/page-customized.html", '<!-- wp:post-title {"level":1} /-->' . pcss_test_block('pcss-customized', 'From the customized template') . '<!-- wp:post-content /-->');
 file_put_contents("$theme_dir/parts/file-part.html", pcss_test_block('pcss-file-part', 'From the template part file'));
 file_put_contents("$theme_dir/patterns/file-pattern.php", "<?php\n/**\n * Title: File pattern\n * Slug: pcss-child/file-pattern\n * Inserter: no\n */\n?>\n" . pcss_test_block('pcss-file-pattern', 'From the pattern file'));
+// Differs from the editor's compile of its CSS, so the editor recompiles it on insert.
+file_put_contents("$theme_dir/patterns/drift-pattern.php", "<?php\n/**\n * Title: Drift pattern\n * Slug: pcss-child/drift-pattern\n */\n?>\n" . '<!-- wp:paragraph {"className":"pcss-drift-pattern","pcssAdditionalCss":"[block] { color: red; }","pcssAdditionalCssCompiled":".pcss-drift-pattern{color:red;}","pcssClassId":"pcss-drift-pattern"} --><p class="pcss-drift-pattern">From the drift pattern</p><!-- /wp:paragraph -->');
 switch_theme('pcss-child');
 _register_theme_block_patterns();
 
@@ -49,6 +52,7 @@ did_action("init") ? $pcss_register() : add_action("init", $pcss_register);
 require WPMU_PLUGIN_DIR . '/pcss-test-directory-pattern.php';
 
 pcss_test_admin_post('file-template', 'Page content', 'page');
+pcss_test_admin_post('customized', 'Page content', 'page');
 wp_set_current_user($author);
 wp_insert_post(wp_slash([
 	'post_title' => 'author-file-refs',
@@ -63,6 +67,9 @@ wp_insert_post(wp_slash(['post_title' => 'author-pattern-copy', 'post_name' => '
 wp_insert_post(wp_slash(['post_title' => 'author-directory-pattern', 'post_name' => 'author-directory-pattern', 'post_status' => 'publish', 'post_content' => pcss_test_block('pcss-directory', 'Copied from the directory') . '<!-- wp:pattern {"slug":"pcss-test/directory"} /-->']));
 
 pcss_test_admin_post('admin-edited', '<!-- wp:paragraph {"className":"pcss-admin-edited","pcssAdditionalCss":"[block] { color: red; }","pcssAdditionalCssCompiled":".pcss-admin-edited{color:red}","pcssClassId":"pcss-admin-edited"} --><p class="pcss-admin-edited">Before the edit</p><!-- /wp:paragraph -->');
+
+// Differs from the editor's compile of its CSS, so opening the post recompiles it.
+pcss_test_admin_post('drift-signed', '<!-- wp:paragraph {"className":"pcss-drift","pcssAdditionalCss":"[block] { color: red; }","pcssAdditionalCssCompiled":".pcss-drift{color:red;}","pcssClassId":"pcss-drift"} --><p class="pcss-drift">Recompiled</p><!-- /wp:paragraph -->');
 
 $cron_kept = pcss_test_admin_post('cron-kept', pcss_test_block('pcss-cron-kept', 'Cron kept'));
 wp_set_current_user(0);

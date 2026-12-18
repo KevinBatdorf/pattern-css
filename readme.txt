@@ -150,7 +150,7 @@ Once enabled, the ID field in the Advanced panel becomes editable. Type your des
 == Changelog ==
 
 = 1.5.8 - 2026-12-18 =
-- Security: Fixes an issue where a user who can write posts (Contributor and up) could add CSS that styles the whole page, and on WordPress 6.7 to 6.9 run scripts for anyone who viewed it. Block CSS now only shows on the page if it was saved by someone who can use Pattern CSS. CSS saved before this update keeps working. Thanks to [kta1kri](https://github.com/kta1kri) for reporting it.
+- Security: Fixes an issue where a user who can write posts (Contributor and up) could add CSS that styles the whole page, and on WordPress 6.7 to 6.9 run scripts for anyone who viewed it. Block CSS now only shows on the page if someone who can use Pattern CSS added it in the Pattern CSS panel. CSS saved before this update keeps working. CSS in content imported from another site shows once it's edited in the Pattern CSS panel. Thanks to [kta1kri](https://github.com/kta1kri) for reporting it.
 
 = 1.5.7 - 2026-08-15 =
 - Tested up to WordPress 7.1

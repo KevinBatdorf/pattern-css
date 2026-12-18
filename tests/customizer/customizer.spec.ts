@@ -18,7 +18,7 @@ test.describe('Pattern CSS (Customizer)', () => {
 		).toHaveCount(0);
 	});
 
-	test('Keeps the Admin widget CSS and block settings from a draft published later', async ({
+	test('Keeps the Admin widget CSS and block settings when a Themer publishes the draft', async ({
 		page,
 	}) => {
 		await page.goto('/');

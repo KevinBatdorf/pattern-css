@@ -1,6 +1,16 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@wordpress/e2e-test-utils-playwright';
-import { blockStyleText, restGet, warmUp } from '../helpers';
+import {
+	blockAttribute,
+	blockStyleText,
+	remountBlocks,
+	restGet,
+	savePost,
+	signRequest,
+	waitForSigning,
+	waitForWasm,
+	warmUp,
+} from '../helpers';
 
 const pcssStyles = 'style[id^="pcss-block-"]';
 
@@ -116,6 +126,153 @@ test.describe('Pattern CSS (security)', () => {
 			expect(content).not.toContain('pcss');
 		});
 	}
+
+	test('Ignores unsigned Pattern CSS in an Admin save', async ({ page }) => {
+		await page.goto('/?name=admin-unsigned');
+		await expect(page.getByText('Unsigned in an Admin save')).toBeVisible();
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
+
+	test('Leaves unsigned widget CSS in an Admin save unsigned', async ({
+		page,
+	}) => {
+		const widgets = await restGet<
+			{ instance?: { raw?: { content?: string } } }[]
+		>(page, '/wp/v2/widgets', {
+			sidebar: 'wp_inactive_widgets',
+			context: 'edit',
+		});
+		const content = widgets
+			.map((widget) => widget.instance?.raw?.content ?? '')
+			.find((c) => c.includes('>Admin unsigned widget<'));
+		expect(content).toContain('"pcssClassId":"pcss-admin-widget"');
+		expect(content).not.toContain('pcssSignature');
+	});
+
+	test('Ignores Pattern CSS hidden in an image caption an Admin publishes', async ({
+		admin,
+		editor,
+		page,
+	}) => {
+		await admin.createNewPost({ title: 'admin-caption' });
+		await editor.insertBlock({
+			name: 'core/image',
+			attributes: { url: '/wp-includes/images/w-logo-blue.png' },
+		});
+		// Set the way the Media Library sets an Author's upload caption.
+		await page.evaluate(() => {
+			const { getSelectedBlockClientId } =
+				window.wp.data.select('core/block-editor');
+			window.wp.data
+				.dispatch('core/block-editor')
+				.updateBlockAttributes(getSelectedBlockClientId(), {
+					caption:
+						'<!-- wp:paragraph {"pcssAdditionalCss":"[block] {}","pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-caption"} /-->Photo by the author',
+				});
+		});
+		const postId = await editor.publishPost();
+		const post = await restGet<{ content: { raw: string } }>(
+			page,
+			`/wp/v2/posts/${postId}`,
+			{ context: 'edit' },
+		);
+		expect(post.content.raw).toContain('"pcssClassId":"pcss-caption"');
+
+		await page.goto(`/?p=${postId}`);
+		await expect(page.getByText('Photo by the author')).toBeVisible();
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
+
+	test('Refuses to re-sign recompiled CSS whose signature is forged', async ({
+		admin,
+		page,
+	}) => {
+		const [post] = await restGet<{ id: number }[]>(page, '/wp/v2/posts', {
+			slug: 'admin-forged-recompile',
+			context: 'edit',
+		});
+		const refused = signRequest(page);
+		await admin.editPost(post.id);
+		await remountBlocks(page);
+		expect((await refused).status()).toBe(403);
+		await waitForSigning(page);
+		await savePost(page, post.id);
+
+		await page.goto(`/?p=${post.id}`);
+		await expect(page.getByText('Forged recompile')).toBeVisible();
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
+
+	test('Refuses to sign a stored compile the panel did not make', async ({
+		admin,
+		editor,
+		page,
+	}) => {
+		const [post] = await restGet<{ id: number }[]>(page, '/wp/v2/posts', {
+			slug: 'admin-hidden-compile',
+			context: 'edit',
+		});
+		await admin.editPost(post.id);
+		await waitForWasm(page);
+		await editor.canvas.getByText('Hidden compile').click();
+		await page.getByRole('button', { name: 'Pattern CSS' }).click();
+		await page
+			.locator('[data-cy="pcss-editor-block"] textarea')
+			.fill('[block] {\n  color: #334;\n}\n}');
+		await page.getByRole('button', { name: 'Advanced' }).click();
+		await page.getByRole('button', { name: 'Generate New ID' }).click();
+		await expect
+			.poll(() => blockAttribute(page, 0, 'pcssClassId'))
+			.not.toBe('pcss-hidden-compile');
+		await waitForSigning(page);
+		expect(await blockAttribute(page, 0, 'pcssSignature')).toBe('');
+		await savePost(page, post.id);
+
+		await page.goto(`/?p=${post.id}`);
+		await expect(page.getByText('Hidden compile')).toBeVisible();
+		await expect(page.locator(pcssStyles)).toHaveCount(0);
+	});
+
+	test('Keeps another selected block out of the CSS an Admin types', async ({
+		admin,
+		page,
+	}) => {
+		const [post] = await restGet<{ id: number }[]>(page, '/wp/v2/posts', {
+			slug: 'admin-multi-select',
+			context: 'edit',
+		});
+		await admin.editPost(post.id);
+		await waitForWasm(page);
+		await page.evaluate(() => {
+			const { getBlocks } = window.wp.data.select('core/block-editor');
+			const [first, second] = getBlocks();
+			window.wp.data
+				.dispatch('core/block-editor')
+				.multiSelect(first.clientId, second.clientId);
+		});
+		await page.getByRole('button', { name: 'Pattern CSS' }).click();
+		await page.locator('[data-cy="pcss-editor-block"] textarea').click();
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.type('[block] { font-weight: 700; }', {
+			delay: 40,
+		});
+		await expect
+			.poll(() => blockAttribute(page, 0, 'pcssAdditionalCss'))
+			.toContain('font-weight');
+		await waitForSigning(page);
+		expect(
+			await blockAttribute(page, 0, 'pcssAdditionalCss'),
+		).not.toContain('outline');
+		expect(await blockAttribute(page, 1, 'pcssClassId')).toBe(
+			'pcss-multi-select',
+		);
+		await savePost(page, post.id);
+
+		await page.goto(`/?p=${post.id}`);
+		await expect(page.getByText('Selected with it')).toBeVisible();
+		const styles = await page.locator(pcssStyles).allTextContents();
+		expect(styles.join('')).not.toContain('outline');
+	});
 
 	test('Keeps Pattern CSS saved by an Admin', async ({ page }) => {
 		await page.goto('/?name=admin-css');

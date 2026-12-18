@@ -2,10 +2,11 @@
 require '/wordpress/wp-load.php';
 require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
 
-// Each step is its own request, as when people save in the Customizer at different times.
+// Signed as the Pattern CSS panel signs CSS an Admin types.
 function pcss_test_block($class_id, $text = null)
 {
-	$attrs = wp_json_encode(['pcssAdditionalCssCompiled' => ".$class_id{color:red}", 'pcssClassId' => $class_id]);
+	$compiled = ".$class_id{color:red}";
+	$attrs = wp_json_encode(['pcssAdditionalCssCompiled' => $compiled, 'pcssClassId' => $class_id, 'pcssSignature' => pcss_sign_css($class_id, '', $compiled)]);
 	return "<!-- wp:paragraph $attrs --><p class=\"$class_id\">" . ($text ?? $class_id) . '</p><!-- /wp:paragraph -->';
 }
 
@@ -29,6 +30,7 @@ function pcss_test_save_widget($user_id, $widget_id, $content, $status)
 	if (is_wp_error($result)) throw new Exception($result->get_error_message());
 }
 
+// Each step is its own request, as when people save in the Customizer at different times.
 $ids = get_option('pcss_test_widgets');
 $themer = get_user_by('login', 'themer');
 
@@ -70,8 +72,8 @@ if ($pcss_step === 'admin-draft') {
 	pcss_test_save_widget(1, $ids['admin'], pcss_test_block('pcss-admin', 'Admin published') . '<!-- wp:heading {"level":3,"textAlign":"center"} --><h3 class="wp-block-heading has-text-align-center">Admin heading</h3><!-- /wp:heading -->' . pcss_test_block('pcss-admin-draft', 'Admin draft'), 'draft');
 }
 
-if ($pcss_step === 'admin-publish-draft') {
-	pcss_test_save_widget(1, null, '', 'publish');
+if ($pcss_step === 'themer-publish-draft') {
+	pcss_test_save_widget($themer->ID, null, '', 'publish');
 }
 
 wp_set_current_user(0);

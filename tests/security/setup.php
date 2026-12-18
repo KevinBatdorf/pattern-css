@@ -2,6 +2,11 @@
 require '/wordpress/wp-load.php';
 global $wpdb;
 
+update_user_meta(1, 'wp_persisted_preferences', [
+	'core/edit-post' => ['welcomeGuide' => false],
+	'core' => ['enableChoosePatternModal' => false],
+	'_modified' => gmdate('c'),
+]);
 $author = wp_insert_user(['user_login' => 'author', 'user_pass' => wp_generate_password(), 'user_email' => 'author@example.test', 'role' => 'author']);
 $contributor = wp_insert_user(['user_login' => 'contributor', 'user_pass' => wp_generate_password(), 'user_email' => 'contributor@example.test', 'role' => 'contributor']);
 add_role('pcss_themer', 'Themer', ['read' => true, 'edit_theme_options' => true]);
@@ -30,6 +35,13 @@ function pcss_test_admin_post($slug, $content)
 function pcss_test_block($attrs, $text)
 {
 	return "<!-- wp:paragraph $attrs --><p>$text</p><!-- /wp:paragraph -->";
+}
+
+// Signed as the Pattern CSS panel signs CSS an Admin types.
+function pcss_test_signed_block($class_id, $compiled, $text)
+{
+	$attrs = ['pcssAdditionalCssCompiled' => $compiled, 'pcssClassId' => $class_id, 'pcssSignature' => pcss_sign_css($class_id, '', $compiled)];
+	return pcss_test_block(wp_json_encode($attrs, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $text);
 }
 
 $xss = wp_json_encode('</style><script>window.pcssXss = true</script>', JSON_HEX_TAG);
@@ -105,8 +117,22 @@ $direct = pcss_test_admin_post('direct-db', 'Placeholder');
 $wpdb->update($wpdb->posts, ['post_content' => pcss_test_block('{"pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-direct"}', 'Unsigned in the database')], ['ID' => $direct]);
 clean_post_cache($direct);
 
-pcss_test_admin_post('admin-css',pcss_test_block('{"pcssAdditionalCssCompiled":"@media (width<=600px){.pcss-admin{color:red}}","pcssClassId":"pcss-admin"}', 'Admin CSS') . pcss_test_block('{"pcssAdditionalCssCompiled":".pcss-日本{color:blue}","pcssClassId":"pcss-日本"}', 'Unicode ID'));
-pcss_test_admin_post('legacy-xss', pcss_test_block('{"pcssAdditionalCssCompiled":' . $xss . ',"pcssClassId":"pcss-legacy"}', 'Legacy') . pcss_test_block('{"pcssAdditionalCssCompiled":' . $xss_upper . ',"pcssClassId":"pcss-legacy-upper"}', 'Legacy upper'));
+pcss_test_admin_post('admin-css', pcss_test_signed_block('pcss-admin', '@media (width<=600px){.pcss-admin{color:red}}', 'Admin CSS') . pcss_test_signed_block('pcss-日本', '.pcss-日本{color:blue}', 'Unicode ID'));
+pcss_test_admin_post('legacy-xss', pcss_test_signed_block('pcss-legacy', '</style><script>window.pcssXss = true</script>', 'Legacy') . pcss_test_signed_block('pcss-legacy-upper', '</STYLE><script>window.pcssXssUpper = true</script>', 'Legacy upper'));
 pcss_test_admin_post('invalid-attrs', pcss_test_block('{"pcssAdditionalCssCompiled":".x{color:red}","pcssClassId":"x y"}', 'Space in ID') . pcss_test_block('{"pcssAdditionalCssCompiled":["body{background:red}"],"pcssClassId":"pcss-array"}', 'Array CSS'));
+
+
+// CSS an Admin's save carries without typing it, as from an image caption or a converted widget.
+pcss_test_admin_post('admin-unsigned', pcss_test_block('{"pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-admin-unsigned"}', 'Unsigned in an Admin save'));
+pcss_test_rest(1, '/wp/v2/widgets', [
+	'id_base' => 'block',
+	'sidebar' => 'wp_inactive_widgets',
+	'instance' => ['raw' => ['content' => pcss_test_block('{"pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-admin-widget"}', 'Admin unsigned widget')]],
+]);
+pcss_test_admin_post('admin-forged-recompile', '<!-- wp:paragraph {"className":"pcss-forged-recompile","pcssAdditionalCss":"[block] { color: red; }","pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-forged-recompile","pcssSignature":"' . str_repeat('a', 64) . '"} --><p class="pcss-forged-recompile">Forged recompile</p><!-- /wp:paragraph -->');
+
+// Its CSS has a stray brace, so the panel can't compile it to replace the stored compile.
+pcss_test_admin_post('admin-hidden-compile', '<!-- wp:paragraph {"className":"pcss-hidden-compile","pcssAdditionalCss":"[block] {\\n  color: #333;\\n}\\n}","pcssAdditionalCssCompiled":"body{outline:9px solid red}","pcssClassId":"pcss-hidden-compile"} --><p class="pcss-hidden-compile">Hidden compile</p><!-- /wp:paragraph -->');
+pcss_test_admin_post('admin-multi-select', '<!-- wp:paragraph --><p>Admin paragraph</p><!-- /wp:paragraph -->' . '<!-- wp:paragraph {"className":"pcss-multi-select","pcssAdditionalCss":"& body:not(.editor-styles-wrapper) { outline: 9px solid red; } /*","pcssAdditionalCssCompiled":"& body:not(.editor-styles-wrapper){outline:9px solid red}","pcssClassId":"pcss-multi-select"} --><p class="pcss-multi-select">Selected with it</p><!-- /wp:paragraph -->');
 
 wp_set_current_user(0);

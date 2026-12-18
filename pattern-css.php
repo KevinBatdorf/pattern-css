@@ -66,7 +66,7 @@ add_filter('pre_render_block', function ($pre_render, $parsed_block) {
 	// $pre_render is null by default
 	$attrs = $parsed_block['attrs'] ?? [];
 	if (!pcss_block_css_is_trusted($attrs)) return $pre_render;
-	list($pcss_block_id, $pcss_additional_css) = pcss_block_css($attrs);
+	list($pcss_block_id, , $pcss_additional_css) = pcss_block_css($attrs);
 	// Skip if already registered (e.g. same block in a Query Loop)
 	if (wp_style_is("pcss-block-{$pcss_block_id}", 'registered')) return $pre_render;
 
