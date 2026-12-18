@@ -13,6 +13,7 @@ const blockAttributes = {
 	pcssAdditionalCss: { type: 'string' },
 	pcssAdditionalCssCompiled: { type: 'string', default: '' },
 	pcssClassId: { type: 'string', default: '' },
+	pcssSignature: { type: 'string', default: '' },
 };
 const pcssAttributeKeys = Object.keys(blockAttributes);
 

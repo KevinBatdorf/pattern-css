@@ -12,12 +12,13 @@ import {
 	PanelBody,
 	TextControl,
 } from '@wordpress/components';
-import { useSelect } from '@wordpress/data';
+import { useDispatch, useSelect } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/editor';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { cleanForSlug } from '@wordpress/url';
 import type { Warning as CssWarning } from 'lightningcss-wasm';
+import { useCssSignature } from '../hooks/useCssSignature';
 import { addToClassList } from '../lib/classes';
 import { focusAtEndOfLine2 } from '../lib/dom';
 import { escapeCSS } from '../lib/formatting';
@@ -46,7 +47,14 @@ export const BlockControl = (
 	const { open: popoutOpen, setOpen: setPopoutOpen } = usePopoutStore();
 	const { open: globalEditorOpen, setOpen: setglobalEditorOpen } =
 		useGlobalEditorStore();
-	const { attributes, setAttributes, clientId: blockId } = props;
+	const { attributes, clientId: blockId } = props;
+	const { updateBlockAttributes } = useDispatch(blockEditorStore);
+	// Core's setAttributes writes to every selected block, spreading this block's CSS into another.
+	const setAttributes = useCallback(
+		(attrs: Record<string, unknown>) =>
+			updateBlockAttributes(blockId, attrs),
+		[updateBlockAttributes, blockId],
+	);
 	const pcssClassId = attributes.pcssClassId as string | undefined;
 	const initialCss = attributes.pcssAdditionalCss as string | undefined;
 	const compiledCss = attributes.pcssAdditionalCssCompiled as
@@ -68,25 +76,39 @@ export const BlockControl = (
 		[pcssClassId, blockId],
 	);
 
+	const editedInPanel = useRef(false);
+
 	const generateNewId = useCallback(() => {
 		const newId = `pcss-${Math.random().toString(36).substring(2, 10)}`;
 		const existing = existingClasses?.split(' ') || [];
 		const className = [
 			...new Set(
 				[
-					...existing.filter((c: string) => c !== pcssClassId && !c.startsWith('pcss-')),
+					...existing.filter(
+						(c: string) =>
+							c !== pcssClassId && !c.startsWith('pcss-'),
+					),
 					newId,
 				].filter(Boolean),
 			),
 		].join(' ');
+		editedInPanel.current = true;
 		setAttributes({ pcssClassId: newId, className });
 		setManualClassId(newId);
 	}, [existingClasses, setAttributes]);
 
 	const [manualClassId, setManualClassId] = useState(pcssClassId ?? '');
 	const [css, setCss] = useState(initialCss);
-	const [transformed, setTransformed] = useState<Uint8Array>();
 	const [compiled, setCompiled] = useState(compiledCss || '');
+	const [compiledFrom, setCompiledFrom] = useState('');
+	useCssSignature({
+		attributes,
+		setAttributes,
+		clientId: blockId,
+		compiled,
+		compiledFrom,
+		editedInPanel,
+	});
 	useStyleOverride({ id: `pcss-styles-block-${blockId}`, css: compiled });
 	const defaultCssExample = '[block] {\n  \n}';
 
@@ -172,20 +194,24 @@ export const BlockControl = (
 				setWarnings(transformed.warnings);
 				return;
 			}
-			setTransformed(transformed.code);
+			setCompiled(new TextDecoder().decode(transformed.code));
+			setCompiledFrom(JSON.stringify([pcssClassId, escapeCSS(css)]));
 		},
 		[pcssClassId],
+	);
+
+	const handlePanelChange = useCallback(
+		(value: string) => {
+			editedInPanel.current = true;
+			handleChange(value);
+		},
+		[handleChange],
 	);
 
 	useEffect(() => {
 		if (!initialCss) return;
 		handleChange(initialCss);
 	}, [handleChange, initialCss]);
-
-	useEffect(() => {
-		if (transformed === undefined) return;
-		setCompiled(new TextDecoder().decode(transformed));
-	}, [transformed]);
 
 	useEffect(() => {
 		// If CSS is empty, remove the ID and class
@@ -198,6 +224,7 @@ export const BlockControl = (
 				pcssAdditionalCss: '',
 				pcssAdditionalCssCompiled: '',
 				pcssClassId: '',
+				pcssSignature: '',
 				className: cleaned || undefined,
 			});
 			return;
@@ -222,11 +249,6 @@ export const BlockControl = (
 		const className = addToClassList(existing, pcssClassId);
 		setAttributes({ className });
 	}, [isSaving, existingClasses, pcssClassId, setAttributes]);
-
-	useEffect(() => {
-		if (compiled === compiledCss) return;
-		setAttributes({ pcssAdditionalCssCompiled: compiled });
-	}, [compiled, setAttributes, compiledCss]);
 
 	const MenuItems =
 		CurrentMenuItems as React.ComponentType<BlockControlProps>;
@@ -271,7 +293,7 @@ export const BlockControl = (
 							<CodeEditor
 								value={css ?? defaultCssExample}
 								data-cy="pcss-editor-block"
-								onChange={handleChange}
+								onChange={handlePanelChange}
 								onFocus={(e: unknown) => {
 									const event =
 										e as React.FocusEvent<HTMLTextAreaElement>;
@@ -289,7 +311,7 @@ export const BlockControl = (
 						</div>
 						<div>
 							<EditorControls
-								handleChange={handleChange}
+								handleChange={handlePanelChange}
 								popoutOpen={popoutOpen}
 								setPopoutOpen={setPopoutOpen}
 								globalEditorOpen={globalEditorOpen}
@@ -336,28 +358,38 @@ export const BlockControl = (
 						value={manualClassId}
 					/>
 					<div className="-mt-2 flex gap-2">
-						{window.patternCss?.allowManualOverride && manualClassId !== pcssClassId && (
-							<Button
-								variant="primary"
-								size="small"
-								onClick={() => {
-									const slug = cleanForSlug(manualClassId);
-									setManualClassId(slug);
-									const existing = existingClasses?.split(' ') || [];
-									const className = [
-										...new Set(
-											[
-												...existing.filter((c: string) => c !== pcssClassId),
-												slug,
-											].filter(Boolean),
-										),
-									].join(' ');
-									setAttributes({ pcssClassId: slug, className });
-								}}
-							>
-								{__('Apply', 'pattern-css')}
-							</Button>
-						)}
+						{window.patternCss?.allowManualOverride &&
+							manualClassId !== pcssClassId && (
+								<Button
+									variant="primary"
+									size="small"
+									onClick={() => {
+										const slug =
+											cleanForSlug(manualClassId);
+										setManualClassId(slug);
+										editedInPanel.current = true;
+										const existing =
+											existingClasses?.split(' ') || [];
+										const className = [
+											...new Set(
+												[
+													...existing.filter(
+														(c: string) =>
+															c !== pcssClassId,
+													),
+													slug,
+												].filter(Boolean),
+											),
+										].join(' ');
+										setAttributes({
+											pcssClassId: slug,
+											className,
+										});
+									}}
+								>
+									{__('Apply', 'pattern-css')}
+								</Button>
+							)}
 						<Button
 							variant="secondary"
 							size="small"

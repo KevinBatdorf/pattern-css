@@ -5,7 +5,7 @@
  * Description:       Lightening Fast, Safe, In-editor CSS Optimization and Minification Tool
  * Requires at least: 6.7
  * Requires PHP:      7.0
- * Version:           1.5.7
+ * Version:           1.5.8
  * Author:            Kevin Batdorf
  * Author URI:        https://twitter.com/kevinbatdorf
  * License:           GPL-2.0-or-later
@@ -64,22 +64,20 @@ add_action('wp_enqueue_scripts', function () {
 // That keeps the inline styles ONLY loaded on pages that have the block.
 add_filter('pre_render_block', function ($pre_render, $parsed_block) {
 	// $pre_render is null by default
-	if (!isset($parsed_block['attrs']['pcssAdditionalCssCompiled'])) return $pre_render;
-	if (empty($parsed_block['attrs']['pcssAdditionalCssCompiled'])) return $pre_render;
-
-	$pcss_additional_css = $parsed_block['attrs']['pcssAdditionalCssCompiled'];
-	$pcss_block_id = $parsed_block['attrs']['pcssClassId'];
-
-	if (empty($pcss_block_id) || empty($pcss_additional_css)) return $pre_render;
+	$attrs = $parsed_block['attrs'] ?? [];
+	if (!pcss_block_css_is_trusted($attrs)) return $pre_render;
+	list($pcss_block_id, , $pcss_additional_css) = pcss_block_css($attrs);
 	// Skip if already registered (e.g. same block in a Query Loop)
 	if (wp_style_is("pcss-block-{$pcss_block_id}", 'registered')) return $pre_render;
 
 	wp_register_style("pcss-block-{$pcss_block_id}", false, [], null);
 	wp_enqueue_style("pcss-block-{$pcss_block_id}");
 
-	wp_add_inline_style("pcss-block-{$pcss_block_id}", $pcss_additional_css);
+	// A closing style tag in the CSS ends the element on WordPress 6.9 and older.
+	wp_add_inline_style("pcss-block-{$pcss_block_id}", str_ireplace('</style', '\3c\2fstyle', $pcss_additional_css));
 	return $pre_render;
 }, 10, 2);
 
+include_once(__DIR__ . '/php/block-css.php');
 include_once(__DIR__ . '/php/router.php');
 include_once(__DIR__ . '/php/routes.php');
