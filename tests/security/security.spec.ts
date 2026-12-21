@@ -202,4 +202,71 @@ test.describe('Pattern CSS (security)', () => {
 		await expect(authorWarning(page)).toHaveCount(0);
 		expect(checked).toBe(false);
 	});
+
+	test('Warns in the site editor on an Author page and an Author synced pattern', async ({
+		admin,
+		page,
+	}) => {
+		for (const [postType, postId] of [
+			['page', '9301'],
+			['wp_block', '9302'],
+		]) {
+			await admin.visitSiteEditor({ postType, postId, canvas: 'edit' });
+			await expect(authorWarning(page)).toBeVisible();
+		}
+	});
+
+	test("No site editor warning on an Admin's synced pattern", async ({
+		admin,
+		page,
+	}) => {
+		const checked = page.waitForResponse(/can-edit-css/);
+		await admin.visitSiteEditor({
+			postType: 'wp_block',
+			postId: '9303',
+			canvas: 'edit',
+		});
+		expect(await (await checked).json()).toEqual({ canEditCss: true });
+		await expect(authorWarning(page)).toHaveCount(0);
+	});
+
+	test('No site editor warning on a template part', async ({
+		admin,
+		editor,
+		page,
+	}) => {
+		await admin.visitSiteEditor();
+		const theme = await page.evaluate(
+			async () =>
+				(await window.wp.data.resolveSelect('core').getCurrentTheme())
+					.stylesheet,
+		);
+		let checked = false;
+		page.on('request', (request) => {
+			if (request.url().includes('can-edit-css')) checked = true;
+		});
+		await admin.visitSiteEditor({
+			postType: 'wp_template_part',
+			postId: `${theme}//footer`,
+			canvas: 'edit',
+		});
+		await expect(editor.canvas.getByText('Admin footer')).toBeVisible();
+		await expect(authorWarning(page)).toHaveCount(0);
+		expect(checked).toBe(false);
+	});
+
+	test('No warning on the widgets screen', async ({ admin, page }) => {
+		let checked = false;
+		page.on('request', (request) => {
+			if (request.url().includes('can-edit-css')) checked = true;
+		});
+		await admin.visitAdminPage('widgets.php');
+		// WordPress 6.7 starts with the widget area collapsed.
+		await expect(page.getByText('Widget CSS')).toBeAttached();
+		await expect
+			.poll(() => page.evaluate(() => Boolean(window.patternCss)))
+			.toBe(true);
+		await expect(authorWarning(page)).toHaveCount(0);
+		expect(checked).toBe(false);
+	});
 });

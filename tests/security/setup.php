@@ -61,4 +61,16 @@ $footer = wp_insert_post(wp_slash(['post_type' => 'wp_template_part', 'post_name
 wp_set_post_terms($footer, get_stylesheet(), 'wp_theme');
 wp_set_post_terms($footer, 'footer', 'wp_template_part_area');
 
+// Block themes only get the widgets screen once a sidebar is registered.
+wp_mkdir_p(WPMU_PLUGIN_DIR);
+file_put_contents(WPMU_PLUGIN_DIR . '/pcss-test-sidebar.php', "<?php add_action('widgets_init', function () { register_sidebar(['id' => 'pcss-test', 'name' => 'Test sidebar']); });");
+update_option('widget_block', [2 => ['content' => pcss_test_block('pcss-widget', '.pcss-widget{color:rgb(1, 1, 1)}', 'Widget CSS')], '_multiwidget' => 1]);
+update_option('sidebars_widgets', ['wp_inactive_widgets' => [], 'pcss-test' => ['block-2'], 'array_version' => 3]);
+update_user_meta(1, 'wp_persisted_preferences', ['core/edit-widgets' => ['welcomeGuide' => false], '_modified' => gmdate('c')]);
+
+// Fixed IDs for the site editor, created last so automatic IDs can't take them.
+pcss_test_post('author-page', pcss_test_block('pcss-author-page', 'body{outline:9px solid red}', 'Author page'), ['post_type' => 'page', 'post_author' => $author, 'import_id' => 9301]);
+pcss_test_post('author-site-pattern', pcss_test_block('pcss-author-site-pattern', 'body{outline:9px solid red}', 'Author site pattern'), ['post_type' => 'wp_block', 'post_author' => $author, 'import_id' => 9302]);
+pcss_test_post('admin-site-pattern', pcss_test_block('pcss-admin-site-pattern', '.pcss-admin-site-pattern{color:rgb(1, 1, 1)}', 'Admin site pattern'), ['post_type' => 'wp_block', 'import_id' => 9303]);
+
 pcss_test_post('setup-done', 'Setup done');
