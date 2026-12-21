@@ -1,4 +1,5 @@
 import { expect, test } from '@wordpress/e2e-test-utils-playwright';
+import { fillCss } from '../helpers';
 
 test.beforeEach(async ({ requestUtils }) => {
 	await requestUtils.login();
@@ -29,7 +30,7 @@ test.describe('Pattern CSS (Manual Override)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('[block] { color: red; }');
+		await fillCss(cssEditor, '[block] { color: red; }');
 
 		// Open the Advanced section in the sidebar
 		await page.getByRole('button', { name: 'Advanced' }).click();
@@ -62,7 +63,7 @@ test.describe('Pattern CSS (Manual Override)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('[block] { color: red; }');
+		await fillCss(cssEditor, '[block] { color: red; }');
 
 		// Open Advanced
 		await page.getByRole('button', { name: 'Advanced' }).click();
@@ -116,7 +117,7 @@ test.describe('Pattern CSS (Manual Override)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('[block] { color: red; }');
+		await fillCss(cssEditor, '[block] { color: red; }');
 
 		const oldId = await page.evaluate(() => {
 			const blocks = window.wp.data
