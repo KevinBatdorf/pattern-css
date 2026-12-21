@@ -44,7 +44,12 @@ pcss_test_post('admin-embed', "\n" . get_permalink($titled) . "\n");
 // An Admin post with the Author's image and its caption.
 pcss_test_post('admin-caption', '<!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="/wp-includes/images/w-logo-blue.png" alt="" class="wp-image-' . $image . '"/><figcaption class="wp-element-caption">' . get_post($image)->post_excerpt . '</figcaption></figure><!-- /wp:image -->');
 $admin_post = pcss_test_post('admin-post', pcss_test_block('pcss-admin', '.pcss-admin{color:rgb(1, 2, 3)}', 'Admin CSS') . pcss_test_block('pcss-tag', '</style><script>window.pcssXss = true</script>', 'Style tag') . pcss_test_block('pcss-tag-upper', '</STYLE ><script>window.pcssXss = true</script>', 'Upper style tag'));
+$admin_pattern = pcss_test_post('admin-synced', pcss_test_block('pcss-admin-pattern', '.pcss-admin-pattern{color:rgb(7, 8, 9)}', 'Admin pattern'), ['post_type' => 'wp_block']);
+$empty_pattern = pcss_test_post('admin-empty-pattern', '', ['post_type' => 'wp_block']);
 
+pcss_test_post('author-with-admin-pattern', "<!-- wp:block {\"ref\":$admin_pattern} /-->" . pcss_test_block('pcss-beside-pattern', 'body{outline:9px solid red}', 'Beside pattern'), ['post_author' => $author]);
+pcss_test_post('author-wrapped-pattern', "<!-- wp:block {\"ref\":$admin_pattern} -->" . pcss_test_block('pcss-wrapped-pattern', 'body{outline:9px solid red}', 'Wrapped in pattern') . '<!-- /wp:block -->', ['post_author' => $author]);
+pcss_test_post('author-wrapped-empty', "<!-- wp:block {\"ref\":$empty_pattern} -->" . pcss_test_block('pcss-wrapped-empty', 'body{outline:9px solid red}', 'Wrapped in empty pattern') . '<!-- /wp:block -->', ['post_author' => $author]);
 pcss_test_post('author-wrapped', "<!-- wp:block {\"ref\":$admin_post} -->" . pcss_test_block('pcss-wrapped', 'body{outline:9px solid red}', 'Wrapped') . '<!-- /wp:block -->', ['post_author' => $author]);
 pcss_test_post('author-after-pattern', "<!-- wp:block {\"ref\":$pattern} /-->" . pcss_test_block('pcss-after-pattern', 'body{outline:9px solid red}', 'After pattern'), ['post_author' => $author]);
 // The inner loop resets the post data to this post while the outer loop's post stays current.

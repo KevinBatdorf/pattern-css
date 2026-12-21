@@ -67,8 +67,30 @@ test.describe('Pattern CSS (security)', () => {
 		await expect(blockStyle(page, 'pcss-author')).toHaveCount(0);
 	});
 
+	test('Prints Pattern CSS from an Admin synced pattern in an Author post', async ({
+		page,
+	}) => {
+		await page.goto('/?name=author-with-admin-pattern');
+		await expect(page.locator('.pcss-admin-pattern')).toHaveCSS(
+			'color',
+			'rgb(7, 8, 9)',
+			{ timeout: 10000 },
+		);
+		await expect(blockStyle(page, 'pcss-beside-pattern')).toHaveCount(0);
+	});
+
 	for (const [name, slug, id] of [
 		['wrapped in a synced pattern block', 'author-wrapped', 'pcss-wrapped'],
+		[
+			"wrapped in an Admin's synced pattern",
+			'author-wrapped-pattern',
+			'pcss-wrapped-pattern',
+		],
+		[
+			"wrapped in an Admin's empty synced pattern",
+			'author-wrapped-empty',
+			'pcss-wrapped-empty',
+		],
 		[
 			'placed after a synced pattern',
 			'author-after-pattern',

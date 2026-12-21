@@ -59,10 +59,10 @@ add_action('wp_enqueue_scripts', function () {
 	wp_add_inline_style('pcss-global-css', $global_css_compiled);
 }, 10);
 
-// Authors of every post and synced pattern being rendered.
+// Authors of the posts and synced patterns being rendered; each block is checked against the innermost.
 $pcss_authors = [];
-$pcss_enter = function ($value, $author, $id = null) use (&$pcss_authors) {
-	$pcss_authors[] = ['author' => (int) $author, 'id' => $id];
+$pcss_enter = function ($value, $author) use (&$pcss_authors) {
+	$pcss_authors[] = (int) $author;
 	return $value;
 };
 $pcss_leave = function ($value) use (&$pcss_authors) {
@@ -82,25 +82,25 @@ add_filter('get_the_excerpt', function ($excerpt, $post) use ($pcss_enter) {
 	return $pcss_enter($excerpt, $post ? $post->post_author : 0);
 }, PHP_INT_MIN, 2);
 add_filter('get_the_excerpt', $pcss_leave, PHP_INT_MAX);
-add_filter('render_block_data', function ($block) use ($pcss_enter) {
-	static $next = 0;
-	if ($block['blockName'] === 'core/block') {
-		$pattern = get_post($block['attrs']['ref'] ?? 0);
-		$author = $pattern ? $pattern->post_author : 0;
-	} elseif ($block['blockName'] === 'core/latest-posts') {
-		// Since WordPress 7.1, its full-content mode renders posts without the_content.
-		$author = 0;
-	} else {
-		return $block;
-	}
-	$block['pcssEntry'] = ++$next;
-	return $pcss_enter($block, $author, $next);
-}, PHP_INT_MAX);
-// WordPress 6.9+ fires this twice per synced pattern, so only the render that added an entry removes it.
-add_filter('render_block', function ($content, $block) use (&$pcss_authors) {
-	$top = end($pcss_authors);
-	if ($top && isset($block['pcssEntry']) && $top['id'] === $block['pcssEntry']) array_pop($pcss_authors);
-	return $content;
+add_filter('register_block_type_args', function ($args, $name) use (&$pcss_authors) {
+	if (!in_array($name, ['core/block', 'core/latest-posts'], true) || empty($args['render_callback'])) return $args;
+	$render = $args['render_callback'];
+	$args['render_callback'] = function ($attributes, $content, $block) use ($render, $name, &$pcss_authors) {
+		// Since WordPress 7.1, Latest Posts renders full posts without the_content, so no author is known.
+		$pattern = $name === 'core/block' ? get_post($attributes['ref'] ?? 0) : null;
+		$pcss_authors[] = $pattern ? (int) $pattern->post_author : 0;
+		// Blocks hidden inside a reference to an empty pattern would otherwise render as the pattern's.
+		if ($block instanceof WP_Block) {
+			$block->inner_blocks = [];
+			$block->inner_content = [];
+		}
+		try {
+			return call_user_func($render, $attributes, $content, $block);
+		} finally {
+			array_pop($pcss_authors);
+		}
+	};
+	return $args;
 }, 10, 2);
 
 // Titles, captions and descriptions end up in admins' content via embeds and crops, where block markup renders.
@@ -128,9 +128,8 @@ add_filter('pre_render_block', function ($pre_render, $parsed_block) use (&$pcss
 
 	if (empty($pcss_block_id) || empty($pcss_additional_css)) return $pre_render;
 	// Users who can't edit CSS, like Authors, could otherwise restyle the whole page.
-	foreach ($pcss_authors as $entry) {
-		if (!user_can($entry['author'], 'edit_css')) return $pre_render;
-	}
+	$author = end($pcss_authors);
+	if ($author !== false && !user_can($author, 'edit_css')) return $pre_render;
 	// Skip if already registered (e.g. same block in a Query Loop)
 	if (wp_style_is("pcss-block-{$pcss_block_id}", 'registered')) return $pre_render;
 
