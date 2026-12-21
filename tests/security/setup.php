@@ -68,6 +68,9 @@ update_option('widget_block', [2 => ['content' => pcss_test_block('pcss-widget',
 update_option('sidebars_widgets', ['wp_inactive_widgets' => [], 'pcss-test' => ['block-2'], 'array_version' => 3]);
 update_user_meta(1, 'wp_persisted_preferences', ['core/edit-widgets' => ['welcomeGuide' => false], '_modified' => gmdate('c')]);
 
+// The site editor finds template parts by theme, which the tests read from this title.
+pcss_test_post('active-theme', 'Active theme', ['post_title' => get_stylesheet()]);
+
 // Fixed IDs for the site editor, created last so automatic IDs can't take them.
 pcss_test_post('author-page', pcss_test_block('pcss-author-page', 'body{outline:9px solid red}', 'Author page'), ['post_type' => 'page', 'post_author' => $author, 'import_id' => 9301]);
 pcss_test_post('author-site-pattern', pcss_test_block('pcss-author-site-pattern', 'body{outline:9px solid red}', 'Author site pattern'), ['post_type' => 'wp_block', 'post_author' => $author, 'import_id' => 9302]);

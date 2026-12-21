@@ -234,20 +234,19 @@ test.describe('Pattern CSS (security)', () => {
 		admin,
 		editor,
 		page,
+		requestUtils,
 	}) => {
-		await admin.visitSiteEditor();
-		const theme = await page.evaluate(
-			async () =>
-				(await window.wp.data.resolveSelect('core').getCurrentTheme())
-					.stylesheet,
-		);
+		const response = await requestUtils.request.get('/', {
+			params: { rest_route: '/wp/v2/posts', slug: 'active-theme' },
+		});
+		const [{ title }] = await response.json();
 		let checked = false;
 		page.on('request', (request) => {
 			if (request.url().includes('can-edit-css')) checked = true;
 		});
 		await admin.visitSiteEditor({
 			postType: 'wp_template_part',
-			postId: `${theme}//footer`,
+			postId: `${title.rendered}//footer`,
 			canvas: 'edit',
 		});
 		await expect(editor.canvas.getByText('Admin footer')).toBeVisible();
