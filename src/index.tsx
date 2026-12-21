@@ -2,6 +2,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { addFilter } from '@wordpress/hooks';
 import { registerPlugin } from '@wordpress/plugins';
 import init, { transform } from 'lightningcss-wasm';
+import { AuthorWarning } from './components/AuthorWarning';
 import {
 	BlockControl,
 	type BlockControlProps,
@@ -119,3 +120,4 @@ addFilter(
 );
 
 registerPlugin('pcss-global-editor', { render: () => <GlobalEditor /> });
+registerPlugin('pcss-author-warning', { render: () => <AuthorWarning /> });

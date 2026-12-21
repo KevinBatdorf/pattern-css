@@ -1,8 +1,24 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@wordpress/e2e-test-utils-playwright';
+import {
+	expect,
+	type RequestUtils,
+	test,
+} from '@wordpress/e2e-test-utils-playwright';
 
 const blockStyle = (page: Page, id: string) =>
 	page.locator(`style#pcss-block-${id}-inline-css`);
+// Notices are also copied into a hidden screen reader region.
+const authorWarning = (page: Page) =>
+	page
+		.getByText("The Pattern CSS here won't show")
+		.and(page.locator(':not(.a11y-speak-region)'));
+const postId = async (requestUtils: RequestUtils, slug: string) => {
+	const response = await requestUtils.request.get('/', {
+		params: { rest_route: '/wp/v2/posts', slug },
+	});
+	const [post] = await response.json();
+	return post.id as number;
+};
 
 test.beforeAll(async ({ requestUtils }) => {
 	// The server answers before the blueprint finishes creating the fixtures.
@@ -143,5 +159,47 @@ test.describe('Pattern CSS (security)', () => {
 		await page.goto('/?name=admin-caption');
 		await expect(page.getByText('Photo by the author')).toBeVisible();
 		await expect(blockStyle(page, 'pcss-caption')).toHaveCount(0);
+	});
+
+	test('Warns in the editor until the author is someone who can use Pattern CSS', async ({
+		admin,
+		page,
+		requestUtils,
+	}) => {
+		await admin.editPost(await postId(requestUtils, 'author-post'));
+		await expect(authorWarning(page)).toBeVisible();
+		await page.evaluate(() =>
+			window.wp.data.dispatch('core/editor').editPost({ author: 1 }),
+		);
+		await expect(authorWarning(page)).toHaveCount(0);
+	});
+
+	test('No editor warning on an Admin post', async ({
+		admin,
+		page,
+		requestUtils,
+	}) => {
+		const id = await postId(requestUtils, 'admin-post');
+		const checked = page.waitForResponse(/can-edit-css/);
+		await admin.editPost(id);
+		expect(await (await checked).json()).toEqual({ canEditCss: true });
+		await expect(authorWarning(page)).toHaveCount(0);
+	});
+
+	test("No editor warning on an Author post holding only an Admin's synced pattern", async ({
+		admin,
+		editor,
+		page,
+		requestUtils,
+	}) => {
+		const id = await postId(requestUtils, 'author-only-admin-pattern');
+		let checked = false;
+		page.on('request', (request) => {
+			if (request.url().includes('can-edit-css')) checked = true;
+		});
+		await admin.editPost(id);
+		await expect(editor.canvas.getByText('Admin pattern')).toBeVisible();
+		await expect(authorWarning(page)).toHaveCount(0);
+		expect(checked).toBe(false);
 	});
 });

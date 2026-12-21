@@ -151,6 +151,7 @@ Once enabled, the ID field in the Advanced panel becomes editable. Type your des
 
 = 1.5.8 - 2026-12-21 =
 - Security: Fixes an issue where a user who can write posts (Contributor and up) could add CSS that styles the whole page, and on WordPress 6.7 to 6.9 run scripts for anyone who viewed it. Pattern CSS now only shows on the page when the author of the post or synced pattern it's saved in can use Pattern CSS. CSS an admin adds directly to an Author's or Contributor's post won't show, but an admin's synced patterns still work in those posts. Thanks to [kta1kri](https://github.com/sponsors/kta1kri) for reporting it.
+- Adds a warning in the editor when a post has Pattern CSS that won't show because its author can't use Pattern CSS.
 
 = 1.5.7 - 2026-08-15 =
 - Tested up to WordPress 7.1
