@@ -1,0 +1,23 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"login": false,
+	"steps": [
+		{
+			"step": "defineWpConfigConsts",
+			"consts": {
+				"WP_DEBUG": true,
+				"WP_DEBUG_DISPLAY": false,
+				"AUTOMATIC_UPDATER_DISABLED": true,
+				"DISABLE_WP_CRON": true
+			}
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "pattern-css/pattern-css.php"
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php require '/wordpress/wp-content/plugins/pattern-css/tests/security/setup.php'; ?>"
+		}
+	]
+}

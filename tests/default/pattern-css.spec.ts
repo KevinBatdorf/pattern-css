@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@wordpress/e2e-test-utils-playwright';
+import { fillCss } from '../helpers';
 
 /** Wait for the WASM module to load before interacting with CSS editor */
 async function waitForWasm(page: Page) {
@@ -63,7 +64,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('p { color: rgb(155, 200, 130); }');
+		await fillCss(cssEditor, 'p { color: rgb(155, 200, 130); }');
 
 		// Now the class should exist
 		await expect(
@@ -106,7 +107,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('p { color: rgb(155, 200, 130); }');
+		await fillCss(cssEditor, 'p { color: rgb(155, 200, 130); }');
 
 		// Get the first block's pcss class
 		const className = await page.evaluate(() => {
@@ -157,7 +158,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('[block] { background-color: rgb(155, 200, 130); }');
+		await fillCss(cssEditor, '[block] { background-color: rgb(155, 200, 130); }');
 
 		// Wait for WASM compilation to finish
 		await expect(async () => {
@@ -217,7 +218,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('p { color: rgb(155, 200, 130); }');
+		await fillCss(cssEditor, 'p { color: rgb(155, 200, 130); }');
 
 		// Style second block
 		await editor.selectBlocks(
@@ -228,7 +229,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor2 = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor2.fill('p { color: rgb(0, 0, 255); }');
+		await fillCss(cssEditor2, 'p { color: rgb(0, 0, 255); }');
 
 		const classNames = await page.evaluate(() => {
 			const blocks = window.wp.data
@@ -279,7 +280,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('p { color: rgb(155, 200, 130); }');
+		await fillCss(cssEditor, 'p { color: rgb(155, 200, 130); }');
 
 		// No error line should exist
 		await expect(
@@ -311,7 +312,7 @@ test.describe('Pattern CSS (Block)', () => {
 		);
 
 		// Add invalid CSS
-		await cssEditor.fill('p { color: rgb(155, 200, 130); } ??');
+		await fillCss(cssEditor, 'p { color: rgb(155, 200, 130); } ??');
 
 		// Error line should appear
 		await expect(
@@ -349,7 +350,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('[block] { color: red; }');
+		await fillCss(cssEditor, '[block] { color: red; }');
 
 		// Get the class ID from the first block
 		const classId = await page.evaluate(() => {
@@ -425,7 +426,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('[block] { color: rgb(155, 200, 130); }');
+		await fillCss(cssEditor, '[block] { color: rgb(155, 200, 130); }');
 
 		await expect(async () => {
 			const attrs = await page.evaluate(() => {
@@ -439,7 +440,7 @@ test.describe('Pattern CSS (Block)', () => {
 		}).toPass({ timeout: 10000 });
 
 		// 3. Clear the CSS and confirm the ID is removed
-		await cssEditor.fill('');
+		await fillCss(cssEditor, '');
 
 		await expect(async () => {
 			const attrs = await page.evaluate(() => {
@@ -477,7 +478,7 @@ test.describe('Pattern CSS (Block)', () => {
 		const cssEditor = page.locator(
 			'[data-cy="pcss-editor-block"] textarea',
 		);
-		await cssEditor.fill('[block] { color: red; }');
+		await fillCss(cssEditor, '[block] { color: red; }');
 
 		const classId = await page.evaluate(() => {
 			const blocks = window.wp.data

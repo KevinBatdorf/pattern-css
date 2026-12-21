@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@wordpress/e2e-test-utils-playwright';
+import { fillCss } from '../helpers';
 
 /** Wait for the WASM module to load */
 async function waitForWasm(page: Page) {
@@ -48,7 +49,7 @@ test.describe('Pattern CSS (At-Rules)', () => {
 			'[block] { padding: 1rem; }',
 		].join('\n');
 
-		await cssEditor.fill(css);
+		await fillCss(cssEditor, css);
 
 		// Wait for WASM compilation to finish
 		await expect(async () => {
